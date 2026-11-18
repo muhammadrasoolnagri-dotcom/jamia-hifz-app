@@ -349,9 +349,11 @@ async function addStudent(){
 }
 
 function renderDiary(){
-  if(!$("diaryDate").value)$("diaryDate").value=today();
+  const dateInput = $("diaryDate");
+dateInput.max = today();
+if(!dateInput.value) dateInput.value = today();
 
-  const cid=$("diaryClass").value;
+const cid = $("diaryClass").value;
   const list=students.filter(s=>s.class_id===cid);
 
   $("diaryStudents").innerHTML=list.map(s=>{
