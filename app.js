@@ -192,9 +192,16 @@ async function boot(u){
     await loadData();
     switchTab("dashboard");
 
-  }catch(e){
-    fail(e);
-    resetUI();
+    }catch(e){
+    console.error("BOOT ERROR:", e);
+
+    $("loginMessage").textContent =
+      "لاگ اِن کے بعد خرابی: " + (e?.message || String(e));
+
+    show("appView", false);
+    show("pendingView", false);
+    show("loginView");
+    show("loginMessage");
   }
 }
 
