@@ -61,26 +61,21 @@ const rollOf = s =>
     .filter(x=>x.class_id===s.class_id)
     .sort((a,b)=>(a.created_at||"").localeCompare(b.created_at||""))
     .findIndex(x=>x.id===s.id)+1;
-function showRecords(){
-  const from=$("recordDate").value;
-  const to=$("recordDateTo")?.value||"";
+function loadRecordStudents(){
+  const el=$("recordStudent");
+  if(!el)return;
+
   const cid=$("recordClass").value;
-  const sid=$("recordStudent").value;
+  const list=students.filter(s=>!cid||s.class_id===cid);
+  const old=el.value;
 
-  if(from && to && from>to){
-    return toast("«سے» کی تاریخ «تک» کی تاریخ کے بعد کی نہیں ہو سکتی۔",true);
-  }
+  el.innerHTML='<option value="">تمام طلبہ</option>'+
+    list.map(s=>
+      `<option value="${esc(s.id)}">${esc(s.name)} — رول ${rollOf(s)}</option>`
+    ).join("");
 
-  lastCsv=records.filter(r=>{
-    const d=r.record_date;
-    const dateOk=to
-      ?((!from||d>=from)&&d<=to)
-      :(!from||d===from);
-
-    return dateOk&&
-      (!cid||r.class_id===cid)&&
-      (!sid||r.student_id===sid);
-  });
+  if(list.some(s=>s.id===old))el.value=old;
+}
 async function init(){
   if(!window.supabase || !KEY || KEY.includes("PASTE_")){
     $("loginMessage").textContent="Supabase کی Publishable Key درج کریں۔";
@@ -397,6 +392,396 @@ const cid = $("diaryClass").value;
           :""}
         <div class="record-grid">
           ${field("حاضری","attendance",r?.attendance||"حاضر",owned)}
+          ${field("سبق","lesson",r?.lesson||"",owned)}
+          ${field("سبق کا معیار","lesson_quality",r?.lesson_quality||"",owned)}
+          ${field("سبقی","sabqi",r?.sabqi||"",owned)}
+          ${field("سبقی کا معیار","sabqi_quality",r?.sabqi_quality||"",owned)}
+          ${field("منزل","manzil",r?.manzil||"",owned)}
+          ${field("منزل کا معیار","manzil_quality",r?.manzil_quality||"",owned)}
+          ${field("نوٹ","note",r?.note||"",owned)}
+        </div>
+      </div>`;
+  }).join("")||"اس کلاس میں طلبہ موجود نہیں۔";
+}
+
+function field(label,key,value,enabled){
+  return `
+    <div>
+      <label>${label}</label>
+      ${key==="attendance"
+        ?`<select data-key="${key}" ${enabled?"":"disabled"}>
+            <option ${value==="حاضر"?"selected":""}>حاضر</option>
+            <option ${value==="غیر حاضر"?"selected":""}>غیر حاضر</option>
+            <option ${value==="رخصت"?"selected":""}>رخصت</option>
+          </select>`
+        :`<input data-key="${key}" value="${esc(value)}" ${enabled?"":"disabled"}>`
+      }
+    </div>`;
+}
+
+
+async function saveDiary(){
+  const cid = $("diaryClass").value;
+  const date = $("diaryDate").value;
+
+  if(!cid || !date){
+    return toast("کلاس اور تاریخ منتخب کریں۔", true);
+  }
+
+  if(date > today()){
+    return toast("مستقبل کی تاریخ کا ریکارڈ محفوظ نہیں ہو سکتا۔", true);
+  }
+
+  let saved = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  for(const card of document.querySelectorAll("#diaryStudents [data-student]")){
+    const sid = card.dataset.student;
+
+    const existing = records.find(r =>
+      r.student_id === sid && r.record_date === date
+    );
+
+    const vals = {};
+    card.querySelectorAll("[data-key]").forEach(el => {
+      vals[el.dataset.key] = el.value.trim();
+    });
+
+    if(existing && existing.created_by !== user.id && !isAdmin()){
+      skipped++;
+      continue;
+    }
+
+    // نامکمل طالب علم کا ریکارڈ محفوظ نہیں ہوگا
+    if(!vals.lesson || !vals.sabqi || !vals.manzil){
+      skipped++;
+      continue;
+    }
+
+    const row = {
+      student_id: sid,
+      class_id: cid,
+      record_date: date,
+      created_by: existing?.created_by || user.id,
+      ...vals
+    };
+
+    if(existing) row.id = existing.id;
+
+    try{
+      await q(
+        sb.from("daily_records")
+          .upsert(row, {onConflict:"student_id,record_date"})
+      );
+      saved++;
+    }catch(e){
+      console.error(e);
+      failed++;
+    }
+  }
+
+  if(saved > 0){
+    await loadData();
+  }
+
+  if(failed > 0){
+    toast(`${saved} محفوظ، ${skipped} نامکمل، ${failed} میں خرابی۔`, true);
+  }else if(saved > 0){
+    toast(`${saved} طلبہ کا ریکارڈ محفوظ ہوگیا۔ ${skipped} نامکمل ریکارڈ چھوڑ دیے گئے۔`);
+  }else{
+    toast("کوئی مکمل ریکارڈ نہیں ملا۔", true);
+  }
+}
+
+
+
+
+function showRecords(){
+  const date=$("recordDate").value;
+  const cid=$("recordClass").value;
+  const sid=$("recordStudent").value;
+
+  lastCsv=records.filter(r=>
+    (!date||r.record_date===date)&&
+    (!cid||r.class_id===cid)&&
+    (!sid||r.student_id===sid)
+  );
+
+  $("recordResults").innerHTML=lastCsv.map(r=>{
+    const s=studentById(r.student_id);
+    const phone=(s?.whatsapp_number||"").replace(/\D/g,"");
+
+    return `
+      <div class="card">
+        <b>${esc(s?.name||"")} — رول ${s?rollOf(s):"-"}</b>
+        <div class="muted">${esc(classById(r.class_id)?.name||"")} · ${esc(r.record_date)}</div>
+
+        <p>حاضری: ${esc(r.attendance||"—")}</p>
+
+        <p>
+          سبق: ${esc(r.lesson||"—")}
+          <strong> | معیار: ${esc(r.lesson_quality||"درج نہیں")}</strong>
+        </p>
+
+        <p>
+          سبقی: ${esc(r.sabqi||"—")}
+          <strong> | معیار: ${esc(r.sabqi_quality||"درج نہیں")}</strong>
+        </p>
+
+        <p>
+          منزل: ${esc(r.manzil||"—")}
+          <strong> | معیار: ${esc(r.manzil_quality||"درج نہیں")}</strong>
+        </p>
+
+        <div class="muted">نوٹ: ${esc(r.note||"—")}</div>
+
+        <button
+          type="button"
+          class="primary-btn"
+          data-whatsapp-record="${esc(r.id)}"
+          ${phone.length<10?"disabled":""}
+        >
+          ${phone.length<10?"واٹس ایپ نمبر موجود نہیں":"واٹس ایپ پر ریکارڈ بھیجیں"}
+        </button>
+      </div>`;
+  }).join("")||"کوئی ریکارڈ نہیں ملا۔";
+
+  document.querySelectorAll("[data-whatsapp-record]").forEach(button=>{
+    button.onclick=()=>{
+      const r=lastCsv.find(x=>x.id===button.dataset.whatsappRecord);
+      if(!r)return;
+
+      const s=studentById(r.student_id);
+      const phone=(s?.whatsapp_number||"").replace(/\D/g,"");
+
+      if(phone.length<10){
+        toast("اس طالب علم کا درست واٹس ایپ نمبر موجود نہیں۔",true);
+        return;
+      }
+
+      const message=
+`السلام علیکم!
+
+طالب علم کا روزانہ تعلیمی ریکارڈ
+
+نام: ${s?.name||"—"}
+والد کا نام: ${s?.father_name||"—"}
+کلاس: ${classById(r.class_id)?.name||"—"}
+تاریخ: ${r.record_date}
+
+حاضری: ${r.attendance||"—"}
+
+سبق: ${r.lesson||"—"}
+سبق کا معیار: ${r.lesson_quality||"درج نہیں"}
+
+سبقی: ${r.sabqi||"—"}
+سبقی کا معیار: ${r.sabqi_quality||"درج نہیں"}
+
+منزل: ${r.manzil||"—"}
+منزل کا معیار: ${r.manzil_quality||"درج نہیں"}
+
+استاد کا نوٹ: ${r.note||"—"}
+
+جامعہ حفظ و ناظرہ ڈیجیٹل مینجمنٹ`;
+
+      const url=`https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+      window.open(url,"_blank");
+    };
+  });
+}
+
+
+function exportPdf(){
+  const rows=lastCsv;
+
+  if(!rows.length){
+    toast("پہلے ریکارڈ دکھائیں، پھر PDF بنائیں۔",true);
+    return;
+  }
+
+  const win=window.open("","_blank");
+
+  if(!win){
+    toast("PDF بنانے کے لیے Pop-ups کی اجازت دیں۔",true);
+    return;
+  }
+
+  const body=rows.map(r=>{
+    const s=studentById(r.student_id);
+    const cls=classById(r.class_id);
+
+    return `
+      <tr>
+        <td>${esc(r.record_date)}</td>
+        <td>${esc(cls?.name||"")}</td>
+        <td>${esc(s?rollOf(s):"-")}</td>
+        <td>${esc(s?.name||"")}</td>
+        <td>${esc(r.attendance||"—")}</td>
+        <td>${esc(r.lesson||"—")}<br><small>${esc(r.lesson_quality||"معیار درج نہیں")}</small></td>
+        <td>${esc(r.sabqi||"—")}<br><small>${esc(r.sabqi_quality||"معیار درج نہیں")}</small></td>
+        <td>${esc(r.manzil||"—")}<br><small>${esc(r.manzil_quality||"معیار درج نہیں")}</small></td>
+        <td>${esc(r.note||"—")}</td>
+      </tr>`;
+  }).join("");
+
+  win.document.open();
+
+  win.document.write(`
+    <!doctype html>
+    <html lang="ur" dir="rtl">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>جامعہ اشرف العلوم — طلبہ کے ریکارڈز</title>
+
+      <style>
+        body{
+          font-family:Arial,"Noto Nastaliq Urdu",sans-serif;
+          color:#183b30;
+          padding:18px;
+          direction:rtl;
+        }
+
+        h2,p{text-align:center}
+
+        table{
+          width:100%;
+          border-collapse:collapse;
+          font-size:12px;
+        }
+
+        th,td{
+          border:1px solid #65766d;
+          padding:7px;
+          text-align:right;
+          vertical-align:top;
+        }
+
+        th{background:#e8efeb}
+        small{color:#42584e}
+
+        .actions{
+          text-align:center;
+          margin:14px;
+        }
+
+        button{
+          font:inherit;
+          padding:10px 18px;
+        }
+
+        @page{
+          size:landscape;
+          margin:10mm;
+        }
+
+        tr{break-inside:avoid}
+
+        @media print{
+          .actions{display:none}
+          body{padding:0}
+        }
+      </style>
+    </head>
+
+    <body>
+      <h2>جامعہ اشرف العلوم باغبانپورہ رجسٹرڈ</h2>
+      <p>طلبہ کے روزانہ ریکارڈز</p>
+      <p>کل اندراجات: ${rows.length}</p>
+
+      <div class="actions">
+        <button onclick="window.print()">PDF محفوظ کریں / پرنٹ کریں</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>تاریخ</th>
+            <th>کلاس</th>
+            <th>رول</th>
+            <th>طالب علم</th>
+            <th>حاضری</th>
+            <th>سبق / معیار</th>
+            <th>سبقی / معیار</th>
+            <th>منزل / معیار</th>
+            <th>نوٹ</th>
+          </tr>
+        </thead>
+
+        <tbody>${body}</tbody>
+      </table>
+    </body>
+    </html>
+  `);
+
+  win.document.close();
+}
+
+async function createClass(){
+  const name=$("newClassName").value.trim();
+  if(!name)return toast("کلاس کا نام لکھیں۔",true);
+
+  try{
+    await q(sb.from("classes").insert({name}));
+    $("newClassName").value="";
+    await loadData();
+    toast("کلاس بن گئی۔");
+  }catch(e){fail(e);}
+}
+
+async function renderAdmin(){
+  const profiles=await q(
+    sb.from("profiles").select("*").order("created_at",{ascending:false})
+  );
+
+  $("teacherList").innerHTML=profiles.map(p=>
+    `<div class="card">
+      <b>${esc(p.full_name||p.email||p.id)}</b>
+      <span class="muted">${esc(p.email||"")}</span>
+      <div class="muted">${esc(p.role)} · ${p.active?"فعال":"غیر فعال"}</div>
+      ${p.role!=="admin"
+        ?`<button data-approve="${p.id}">${p.active?"غیر فعال کریں":"منظور کریں"}</button>`
+        :""}
+    </div>`
+  ).join("");
+
+  document.querySelectorAll("[data-approve]").forEach(b=>{
+    b.onclick=()=>toggleTeacher(
+      b.dataset.approve,
+      profiles.find(p=>p.id===b.dataset.approve)
+    );
+  });
+
+  $("adminClasses").innerHTML=classes.map(c=>{
+    const assigned=assignments
+      .filter(a=>a.class_id===c.id)
+      .map(a=>a.profiles)
+      .filter(Boolean);
+
+    return `
+      <div class="card">
+        <b>${esc(c.name)}</b>
+        <div class="muted">
+          مقرر اساتذہ: ${assigned.map(p=>esc(p.full_name||p.email)).join("، ")||"کوئی نہیں"}
+        </div>
+        <label>استاد مقرر کریں</label>
+        <select data-assign-class="${c.id}">
+          <option value="">استاد منتخب کریں</option>
+          ${profiles.filter(p=>p.role==="teacher"&&p.active).map(p=>
+            `<option value="${p.id}">${esc(p.full_name||p.email)}</option>`
+          ).join("")}
+        </select>
+        <button data-assign="${c.id}">مقرر کریں</button>
+        <button class="secondary-btn" data-unassign="${c.id}">اس کلاس کی تمام اسائنمنٹس ختم کریں</button>
+      </div>`;
+  }).join("");
+
+  document.querySelectorAll("[data-assign]").forEach(b=>{
+    b.onclick=()=>assignTeacher(b.dataset.assign);
+  });
+
+  document.querySttendance||"حاضر",owned)}
           ${field("سبق","lesson",r?.lesson||"",owned)}
           ${field("سبق کا معیار","lesson_quality",r?.lesson_quality||"",owned)}
           ${field("سبقی","sabqi",r?.sabqi||"",owned)}
