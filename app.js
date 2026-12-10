@@ -61,7 +61,21 @@ const rollOf = s =>
     .filter(x=>x.class_id===s.class_id)
     .sort((a,b)=>(a.created_at||"").localeCompare(b.created_at||""))
     .findIndex(x=>x.id===s.id)+1;
+function loadRecordStudents(){
+  const el=$("recordStudent");
+  if(!el)return;
 
+  const cid=$("recordClass").value;
+  const list=students.filter(s=>!cid||s.class_id===cid);
+  const old=el.value;
+
+  el.innerHTML='<option value="">تمام طلبہ</option>'+
+    list.map(s=>
+      `<option value="${esc(s.id)}">${esc(s.name)} — رول ${rollOf(s)}</option>`
+    ).join("");
+
+  if(list.some(s=>s.id===old))el.value=old;
+}
 async function init(){
   if(!window.supabase || !KEY || KEY.includes("PASTE_")){
     $("loginMessage").textContent="Supabase کی Publishable Key درج کریں۔";
