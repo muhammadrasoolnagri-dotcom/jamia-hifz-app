@@ -61,21 +61,26 @@ const rollOf = s =>
     .filter(x=>x.class_id===s.class_id)
     .sort((a,b)=>(a.created_at||"").localeCompare(b.created_at||""))
     .findIndex(x=>x.id===s.id)+1;
-function loadRecordStudents(){
-  const el=$("recordStudent");
-  if(!el)return;
-
+function showRecords(){
+  const from=$("recordDate").value;
+  const to=$("recordDateTo")?.value||"";
   const cid=$("recordClass").value;
-  const list=students.filter(s=>!cid||s.class_id===cid);
-  const old=el.value;
+  const sid=$("recordStudent").value;
 
-  el.innerHTML='<option value="">تمام طلبہ</option>'+
-    list.map(s=>
-      `<option value="${esc(s.id)}">${esc(s.name)} — رول ${rollOf(s)}</option>`
-    ).join("");
+  if(from && to && from>to){
+    return toast("«سے» کی تاریخ «تک» کی تاریخ کے بعد کی نہیں ہو سکتی۔",true);
+  }
 
-  if(list.some(s=>s.id===old))el.value=old;
-}
+  lastCsv=records.filter(r=>{
+    const d=r.record_date;
+    const dateOk=to
+      ?((!from||d>=from)&&d<=to)
+      :(!from||d===from);
+
+    return dateOk&&
+      (!cid||r.class_id===cid)&&
+      (!sid||r.student_id===sid);
+  });
 async function init(){
   if(!window.supabase || !KEY || KEY.includes("PASTE_")){
     $("loginMessage").textContent="Supabase کی Publishable Key درج کریں۔";
