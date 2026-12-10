@@ -830,7 +830,21 @@ async function unassignClass(classId){
     toast("اسائنمنٹ ختم ہوگئی۔");
   }catch(e){fail(e);}
 }
+document.addEventListener("DOMContentLoaded",()=>{
+  const from=$("recordDate");
+  if(!from||$("recordDateTo"))return;
 
+  const label=from.previousElementSibling;
+  if(label&&label.tagName==="LABEL")label.textContent="تاریخ سے";
+
+  const wrap=document.createElement("div");
+  wrap.innerHTML=
+    '<label for="recordDateTo">تاریخ تک (اختیاری)</label>'+
+    '<input id="recordDateTo" type="date">';
+
+  from.insertAdjacentElement("afterend",wrap);
+  $("recordDateTo").max=today();
+});
 window.JamiaApp={
   getFilteredRecords:()=>records,
   studentById,
