@@ -468,11 +468,19 @@ async function saveDiary(){
       continue;
     }
 
-    // نامکمل طالب علم کا ریکارڈ محفوظ نہیں ہوگا
-    if(!vals.lesson || !vals.sabqi || !vals.manzil){
+        if(vals.attendance && vals.attendance !== "حاضر"){
+      // غیر حاضر یا رخصت: سبق وغیرہ خالی محفوظ ہوں گے
+      vals.lesson = "";
+      vals.lesson_quality = "";
+      vals.sabqi = "";
+      vals.sabqi_quality = "";
+      vals.manzil = "";
+      vals.manzil_quality = "";
+    }else if(!vals.lesson || !vals.sabqi || !vals.manzil){
+      // حاضر طالب علم کا نامکمل ریکارڈ محفوظ نہیں ہوگا
       skipped++;
       continue;
-    }
+        }
 
     const row = {
       student_id: sid,
