@@ -781,4 +781,58 @@ async function renderAdmin(){
     b.onclick=()=>assignTeacher(b.dataset.assign);
   });
 
-  document.queryS
+    document.querySelectorAll("[data-unassign]").forEach(b=>{
+    b.onclick=()=>unassignClass(b.dataset.unassign);
+  });
+}
+
+async function toggleTeacher(id,p){
+  try{
+    await q(sb.from("profiles").update({active:!p.active}).eq("id",id));
+    await renderAdmin();
+    toast("استاد کی حیثیت تبدیل ہوگئی۔");
+  }catch(e){fail(e);}
+}
+
+async function assignTeacher(classId){
+  const teacherId=document.querySelector(
+    `[data-assign-class="${classId}"]`
+  ).value;
+
+  if(!teacherId)return toast("استاد منتخب کریں۔",true);
+
+  try{
+    await q(
+      sb.from("class_teachers").upsert(
+        {class_id:classId,teacher_id:teacherId},
+        {onConflict:"class_id,teacher_id"}
+      )
+    );
+
+    await loadData();
+    await renderAdmin();
+    toast("کلاس استاد کو الاٹ ہوگئی۔");
+  }catch(e){fail(e);}
+}
+
+async function unassignClass(classId){
+  if(!confirm("کیا اس کلاس کے تمام اساتذہ کی اسائنمنٹ ختم کرنی ہے؟"))return;
+
+  try{
+    await q(sb.from("class_teachers").delete().eq("class_id",classId));
+    await loadData();
+    await renderAdmin();
+    toast("اسائنمنٹ ختم ہوگئی۔");
+  }catch(e){fail(e);}
+}
+
+window.JamiaApp={
+  getFilteredRecords:()=>records,
+  studentById,
+  classById,
+  rollOf
+};
+
+document.addEventListener("DOMContentLoaded",init);
+
+})();
