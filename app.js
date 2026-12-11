@@ -435,7 +435,22 @@ const cid = $("diaryClass").value;
   });
 }
 
+const QUALITIES=["کچا","کمزور","مناسب","بہترین"];
+
 function field(label,key,value,enabled){
+  if(key.endsWith("_quality")){
+    return `
+    <div>
+      <label>${label}</label>
+      <div class="quality-group">
+        <input type="hidden" data-key="${key}" value="${esc(value)}">
+        ${QUALITIES.map(o=>
+          `<button type="button" class="q-chip${value===o?" on":""}" data-q="${o}" ${enabled?"":"disabled"}>${o}</button>`
+        ).join("")}
+      </div>
+    </div>`;
+  }
+
   return `
     <div>
       <label>${label}</label>
