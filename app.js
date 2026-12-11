@@ -417,7 +417,24 @@ const cid = $("diaryClass").value;
         </div>
       </div>`;
   }).join("")||"اس کلاس میں طلبہ موجود نہیں۔";
-  document.querySelectorAll("#diaryStudents [data-student]").forEach(card=>{
+    document.querySelectorAll("#diaryStudents [data-student]").forEach(card=>{
+    card.querySelectorAll(".q-chip").forEach(btn=>{
+      btn.onclick=()=>{
+        const group=btn.parentElement;
+        const hidden=group.querySelector('input[type="hidden"]');
+        const wasOn=btn.classList.contains("on");
+
+        group.querySelectorAll(".q-chip").forEach(b=>b.classList.remove("on"));
+
+        if(wasOn){
+          hidden.value="";
+        }else{
+          btn.classList.add("on");
+          hidden.value=btn.dataset.q;
+        }
+      };
+    });
+
     const sel=card.querySelector('select[data-key="attendance"]');
     if(!sel||sel.disabled)return;
 
@@ -427,6 +444,9 @@ const cid = $("diaryClass").value;
         const k=el.dataset.key;
         if(k==="attendance"||k==="note")return;
         el.disabled=off;
+      });
+      card.querySelectorAll(".q-chip").forEach(b=>{
+        b.disabled=off;
       });
     };
 
