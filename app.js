@@ -513,15 +513,25 @@ async function saveDiary(){
 
 
 function showRecords(){
-  const date=$("recordDate").value;
+    const from=$("recordDate").value;
+  const to=$("recordDateTo")?.value||"";
   const cid=$("recordClass").value;
   const sid=$("recordStudent").value;
 
-  lastCsv=records.filter(r=>
-    (!date||r.record_date===date)&&
-    (!cid||r.class_id===cid)&&
-    (!sid||r.student_id===sid)
-  );
+  if(from && to && from>to){
+    return toast("«سے» کی تاریخ «تک» کی تاریخ کے بعد کی نہیں ہو سکتی۔",true);
+  }
+
+  lastCsv=records.filter(r=>{
+    const d=r.record_date;
+    const dateOk=to
+      ?((!from||d>=from)&&d<=to)
+      :(!from||d===from);
+
+    return dateOk&&
+      (!cid||r.class_id===cid)&&
+      (!sid||r.student_id===sid);
+  });
 
   $("recordResults").innerHTML=lastCsv.map(r=>{
     const s=studentById(r.student_id);
