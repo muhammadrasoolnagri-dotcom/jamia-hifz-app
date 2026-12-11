@@ -109,6 +109,21 @@ $("studentSearch").oninput=renderStudents;
 $("diaryClass").onchange=renderDiary;
 $("recordClass").onchange=loadRecordStudents;
 
+    const fromInput=$("recordDate");
+  if(fromInput && !$("recordDateTo")){
+    const fromLabel=fromInput.previousElementSibling;
+    if(fromLabel && fromLabel.tagName==="LABEL"){
+      fromLabel.textContent="تاریخ سے";
+    }
+
+    const toWrap=document.createElement("div");
+    toWrap.innerHTML=
+      '<label for="recordDateTo">تاریخ تک (اختیاری)</label>'+
+      '<input id="recordDateTo" type="date">';
+
+    fromInput.insertAdjacentElement("afterend",toWrap);
+    $("recordDateTo").max=today();
+  }
    const {data:{session}}=await sb.auth.getSession();
 
   if(session)await boot(session.user);
