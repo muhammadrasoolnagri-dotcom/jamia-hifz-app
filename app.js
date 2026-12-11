@@ -417,6 +417,22 @@ const cid = $("diaryClass").value;
         </div>
       </div>`;
   }).join("")||"اس کلاس میں طلبہ موجود نہیں۔";
+  document.querySelectorAll("#diaryStudents [data-student]").forEach(card=>{
+    const sel=card.querySelector('select[data-key="attendance"]');
+    if(!sel||sel.disabled)return;
+
+    const apply=()=>{
+      const off=sel.value!=="حاضر";
+      card.querySelectorAll('[data-key]').forEach(el=>{
+        const k=el.dataset.key;
+        if(k==="attendance"||k==="note")return;
+        el.disabled=off;
+      });
+    };
+
+    sel.onchange=apply;
+    apply();
+  });
 }
 
 function field(label,key,value,enabled){
