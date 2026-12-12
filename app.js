@@ -776,3 +776,147 @@ function exportPdf(){
 
       <div class="actions">
         <button onclick="window.print()">PDF محف
+</div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>تاریخ</th>
+            <th>کلاس</th>
+            <th>رول</th>
+            <th>طالب علم</th>
+            <th>حاضری</th>
+            <th>سبق / معیار</th>
+            <th>سبقی / معیار</th>
+            <th>منزل / معیار</th>
+            <th>نوٹ</th>
+          </tr>
+        </thead>
+
+        <tbody>${body}</tbody>
+      </table>
+    </body>
+    </html>
+  `);
+
+  win.document.close();
+}
+
+async function createClass(){
+  const name=$("newClassName").value.trim();
+  if(!name)return toast("کلاس کا نام لکھیں۔",true);
+
+  try{
+    await q(sb.from("classes").insert({name}));
+    $("newClassName").value="";
+    await loadData();
+    toast("کلاس بن گئی۔");
+  }catch(e){fail(e);}
+}
+
+async function renderAdmin(){
+  const profiles=await q(
+    sb.from("profiles").select("*").order("created_at",{ascending:false})
+  );
+
+  $("teacherList").innerHTML=profiles.map(p=>
+    `<div class="card">
+      <b>${esc(p.full_name||p.email||p.id)}</b>
+      <span class="muted">${esc(p.email||"")}</span>
+      <div class="muted">${esc(p.role)} · ${p.active?"فعال":"غیر فعال"}</div>
+      ${p.role!=="admin"
+        ?`<button data-approve="${p.id}">${p.active?"غیر فعال کریں":"منظور کریں"}</button>`
+        :""}
+    </div>`
+  ).join("");
+
+  document.querySelectorAll("[data-approve]").forEach(b=>{
+    b.onclick=()=>toggleTeacher(
+      b.dataset.approve,
+      profiles.find(p=>p.id===b.dataset.approve)
+    );
+  });
+
+  $("adminClasses").innerHTML=classes.map(c=>{
+    const assigned=assignments
+      .filter(a=>a.class_id===c.id)
+      .map(a=>a.profiles)
+      .filter(Boolean);
+
+    return `
+      <div class="card">
+        <b>${esc(c.name)}</b>
+        <div class="muted">
+          مقرر اساتذہ: ${assigned.map(p=>esc(p.full_name||p.email)).join("، ")||"کوئی نہیں"}
+        </div>
+        <label>استاد مقرر کریں</label>
+        <select data-assign-class="${c.id}">
+          <option value="">استاد منتخب کریں</option>
+          ${profiles.filter(p=>p.role==="teacher"&&p.active).map(p=>
+            `<option value="${p.id}">${esc(p.full_name||p.email)}</option>`
+          ).join("")}
+        </select>
+        <button data-assign="${c.id}">مقرر کریں</button>
+        <button class="secondary-btn" data-unassign="${c.id}">اس کلاس کی تمام اسائنمنٹس ختم کریں</button>
+      </div>`;
+  }).join("");
+
+  document.querySelectorAll("[data-assign]").forEach(b=>{
+    b.onclick=()=>assignTeacher(b.dataset.assign);
+  });
+
+    document.querySelectorAll("[data-unassign]").forEach(b=>{
+    b.onclick=()=>unassignClass(b.dataset.unassign);
+  });
+}
+
+async function toggleTeacher(id,p){
+  try{
+    await q(sb.from("profiles").update({active:!p.active}).eq("id",id));
+    await renderAdmin();
+    toast("استاد کی حیثیت تبدیل ہوگئی۔");
+  }catch(e){fail(e);}
+}
+
+async function assignTeacher(classId){
+  const teacherId=document.querySelector(
+    `[data-assign-class="${classId}"]`
+  ).value;
+
+  if(!teacherId)return toast("استاد منتخب کریں۔",true);
+
+  try{
+    await q(
+      sb.from("class_teachers").upsert(
+        {class_id:classId,teacher_id:teacherId},
+        {onConflict:"class_id,teacher_id"}
+      )
+    );
+
+    await loadData();
+    await renderAdmin();
+    toast("کلاس استاد کو الاٹ ہوگئی۔");
+  }catch(e){fail(e);}
+}
+
+async function unassignClass(classId){
+  if(!confirm("کیا اس کلاس کے تمام اساتذہ کی اسائنمنٹ ختم کرنی ہے؟"))return;
+
+  try{
+    await q(sb.from("class_teachers").delete().eq("class_id",classId));
+    await loadData();
+    await renderAdmin();
+    toast("اسائنمنٹ ختم ہوگئی۔");
+  }catch(e){fail(e);}
+}
+
+window.JamiaApp={
+  getFilteredRecords:()=>records,
+  studentById,
+  classById,
+  rollOf
+};
+
+document.addEventListener("DOMContentLoaded",init);
+
+})();
