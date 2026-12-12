@@ -374,7 +374,11 @@ async function addStudent(){
   wrap.innerHTML=`
     <div class="jm-box" role="dialog" aria-modal="true">
       <h3>نیا طالب علم</h3>
-      <div class="jm-class">کلاس: ${esc(className)}</div>
+            <label for="jmClass">کلاس *</label>
+      <select id="jmClass" style="width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid #b8c7bf;border-radius:12px;background:#fff">
+        <option value="">کلاس منتخب کریں</option>
+        ${classes.map(c=>`<option value="${esc(c.id)}"${c.id===startCid?" selected":""}>${esc(c.name)}</option>`).join("")}
+      </select>
 
       <label for="jmName">طالب علم کا نام *</label>
       <input id="jmName" type="text" autocomplete="off">
@@ -408,7 +412,12 @@ async function addStudent(){
   $("jmSave").onclick=async()=>{
     const err=$("jmErr");
     err.textContent="";
-
+    const chosenCid=$("jmClass").value;
+    if(!chosenCid){
+      err.textContent="کلاس منتخب کریں۔";
+      $("jmClass").focus();
+      return;
+    }
     const name=$("jmName").value.trim();
     const wa=$("jmWa").value.replace(/\D/g,"");
 
@@ -430,7 +439,7 @@ async function addStudent(){
 
     try{
       await q(sb.from("students").insert({
-        class_id:cid,
+                class_id:chosenCid,
         name:name,
         admission_no:$("jmAdm").value.trim(),
         father_name:$("jmFather").value.trim(),
