@@ -359,96 +359,29 @@ function renderStudents(){
 }
 
 async function addStudent(){
-    if(!classes.length)return toast("آپ کے پاس ابھی کوئی کلاس نہیں۔",true);
+  const cid=$("studentFilter").value||$("diaryClass").value;
+  if(!cid)return toast("پہلے کلاس منتخب کریں۔",true);
 
-  const startCid=
-    $("studentFilter").value||
-    $("diaryClass").value||
-    (classes.length===1?classes[0].id:"");
-  if(oldModal)oldModal.remove();
+  const name=prompt("طالب علم کا نام:");
+  if(!name?.trim())return;
 
-  const wrap=document.createElement("div");
-  wrap.id="studentModal";
-  wrap.className="jm-overlay";
-  wrap.setAttribute("dir","rtl");
-  wrap.innerHTML=`
-    <div class="jm-box" role="dialog" aria-modal="true">
-      <h3>نیا طالب علم</h3>
-      <div class="jm-class">کلاس: ${esc(className)}</div>
+  const admission=prompt("داخلہ نمبر (اختیاری):")||"";
+  const father=prompt("والد کا نام (اختیاری):")||"";
+  const whatsapp=prompt("والد یا سرپرست کا واٹس ایپ نمبر، مثلاً 923001234567:")||"";
 
-      <label for="jmName">طالب علم کا نام *</label>
-      <input id="jmName" type="text" autocomplete="off">
+  try{
+    await q(sb.from("students").insert({
+      class_id:cid,
+      name:name.trim(),
+      admission_no:admission.trim(),
+      father_name:father.trim(),
+      whatsapp_number:whatsapp.replace(/\D/g,""),
+      active:true
+    }));
 
-      <label for="jmAdm">داخلہ نمبر (اختیاری)</label>
-      <input id="jmAdm" type="text" autocomplete="off">
-
-      <label for="jmFather">والد کا نام (اختیاری)</label>
-      <input id="jmFather" type="text" autocomplete="off">
-
-      <label for="jmWa">واٹس ایپ نمبر (اختیاری)</label>
-      <input id="jmWa" type="tel" inputmode="numeric" placeholder="مثلاً 923001234567" autocomplete="off">
-      <div class="jm-hint">ملک کے کوڈ کے ساتھ، بغیر + اور خالی جگہ کے</div>
-
-      <div class="jm-err" id="jmErr"></div>
-
-      <div class="jm-actions">
-        <button type="button" id="jmSave" class="jm-save">محفوظ کریں</button>
-        <button type="button" id="jmCancel" class="jm-cancel">منسوخ</button>
-      </div>
-    </div>`;
-
-  document.body.appendChild(wrap);
-
-  const close=()=>wrap.remove();
-
-  $("jmCancel").onclick=close;
-  wrap.addEventListener("click",ev=>{ if(ev.target===wrap)close(); });
-  wrap.addEventListener("keydown",ev=>{ if(ev.key==="Escape")close(); });
-
-  $("jmSave").onclick=async()=>{
-    const err=$("jmErr");
-    err.textContent="";
-
-    const name=$("jmName").value.trim();
-    const wa=$("jmWa").value.replace(/\D/g,"");
-
-    if(!name){
-      err.textContent="طالب علم کا نام لکھیں۔";
-      $("jmName").focus();
-      return;
-    }
-
-    if(wa && wa.length<10){
-      err.textContent="واٹس ایپ نمبر درست نہیں؛ ملک کے کوڈ کے ساتھ پورا نمبر لکھیں۔";
-      $("jmWa").focus();
-      return;
-    }
-
-    const btn=$("jmSave");
-    btn.disabled=true;
-    btn.textContent="محفوظ ہو رہا ہے…";
-
-    try{
-      await q(sb.from("students").insert({
-        class_id:cid,
-        name:name,
-        admission_no:$("jmAdm").value.trim(),
-        father_name:$("jmFather").value.trim(),
-        whatsapp_number:wa,
-        active:true
-      }));
-
-      close();
-      await loadData();
-      toast("طالب علم شامل ہوگیا۔");
-    }catch(e){
-      btn.disabled=false;
-      btn.textContent="محفوظ کریں";
-      err.textContent=e?.message||"طالب علم محفوظ نہیں ہوا۔";
-    }
-  };
-
-  setTimeout(()=>$("jmName").focus(),50);
+    await loadData();
+    toast("طالب علم شامل ہوگیا۔");
+  }catch(e){fail(e);}
 }
 
 function renderDiary(){
@@ -763,4 +696,83 @@ function exportPdf(){
     const cls=classById(r.class_id);
 
     return `
-   
+      <tr>
+        <td>${esc(r.record_date)}</td>
+        <td>${esc(cls?.name||"")}</td>
+        <td>${esc(s?rollOf(s):"-")}</td>
+        <td>${esc(s?.name||"")}</td>
+        <td>${esc(r.attendance||"—")}</td>
+        <td>${esc(r.lesson||"—")}<br><small>${esc(r.lesson_quality||"معیار درج نہیں")}</small></td>
+        <td>${esc(r.sabqi||"—")}<br><small>${esc(r.sabqi_quality||"معیار درج نہیں")}</small></td>
+        <td>${esc(r.manzil||"—")}<br><small>${esc(r.manzil_quality||"معیار درج نہیں")}</small></td>
+        <td>${esc(r.note||"—")}</td>
+      </tr>`;
+  }).join("");
+
+  win.document.open();
+
+  win.document.write(`
+    <!doctype html>
+    <html lang="ur" dir="rtl">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <title>جامعہ اشرف العلوم — طلبہ کے ریکارڈز</title>
+
+      <style>
+        body{
+          font-family:Arial,"Noto Nastaliq Urdu",sans-serif;
+          color:#183b30;
+          padding:18px;
+          direction:rtl;
+        }
+
+        h2,p{text-align:center}
+
+        table{
+          width:100%;
+          border-collapse:collapse;
+          font-size:12px;
+        }
+
+        th,td{
+          border:1px solid #65766d;
+          padding:7px;
+          text-align:right;
+          vertical-align:top;
+        }
+
+        th{background:#e8efeb}
+        small{color:#42584e}
+
+        .actions{
+          text-align:center;
+          margin:14px;
+        }
+
+        button{
+          font:inherit;
+          padding:10px 18px;
+        }
+
+        @page{
+          size:landscape;
+          margin:10mm;
+        }
+
+        tr{break-inside:avoid}
+
+        @media print{
+          .actions{display:none}
+          body{padding:0}
+        }
+      </style>
+    </head>
+
+    <body>
+      <h2>جامعہ اشرف العلوم باغبانپورہ رجسٹرڈ</h2>
+      <p>طلبہ کے روزانہ ریکارڈز</p>
+      <p>کل اندراجات: ${rows.length}</p>
+
+      <div class="actions">
+        <button onclick="window.print()">PDF محف
