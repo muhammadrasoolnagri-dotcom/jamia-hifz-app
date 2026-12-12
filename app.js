@@ -359,12 +359,12 @@ function renderStudents(){
 }
 
 async function addStudent(){
-  const cid=$("studentFilter").value||$("diaryClass").value;
-  if(!cid)return toast("پہلے کلاس منتخب کریں۔",true);
+    if(!classes.length)return toast("آپ کے پاس ابھی کوئی کلاس نہیں۔",true);
 
-  const className=classById(cid)?.name||"";
-
-  const oldModal=document.getElementById("studentModal");
+  const startCid=
+    $("studentFilter").value||
+    $("diaryClass").value||
+    (classes.length===1?classes[0].id:"");
   if(oldModal)oldModal.remove();
 
   const wrap=document.createElement("div");
