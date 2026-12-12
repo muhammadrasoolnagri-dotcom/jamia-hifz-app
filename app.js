@@ -362,26 +362,93 @@ async function addStudent(){
   const cid=$("studentFilter").value||$("diaryClass").value;
   if(!cid)return toast("پہلے کلاس منتخب کریں۔",true);
 
-  const name=prompt("طالب علم کا نام:");
-  if(!name?.trim())return;
+  const className=classById(cid)?.name||"";
 
-  const admission=prompt("داخلہ نمبر (اختیاری):")||"";
-  const father=prompt("والد کا نام (اختیاری):")||"";
-  const whatsapp=prompt("والد یا سرپرست کا واٹس ایپ نمبر، مثلاً 923001234567:")||"";
+  const oldModal=document.getElementById("studentModal");
+  if(oldModal)oldModal.remove();
 
-  try{
-    await q(sb.from("students").insert({
-      class_id:cid,
-      name:name.trim(),
-      admission_no:admission.trim(),
-      father_name:father.trim(),
-      whatsapp_number:whatsapp.replace(/\D/g,""),
-      active:true
-    }));
+  const wrap=document.createElement("div");
+  wrap.id="studentModal";
+  wrap.className="jm-overlay";
+  wrap.setAttribute("dir","rtl");
+  wrap.innerHTML=`
+    <div class="jm-box" role="dialog" aria-modal="true">
+      <h3>نیا طالب علم</h3>
+      <div class="jm-class">کلاس: ${esc(className)}</div>
 
-    await loadData();
-    toast("طالب علم شامل ہوگیا۔");
-  }catch(e){fail(e);}
+      <label for="jmName">طالب علم کا نام *</label>
+      <input id="jmName" type="text" autocomplete="off">
+
+      <label for="jmAdm">داخلہ نمبر (اختیاری)</label>
+      <input id="jmAdm" type="text" autocomplete="off">
+
+      <label for="jmFather">والد کا نام (اختیاری)</label>
+      <input id="jmFather" type="text" autocomplete="off">
+
+      <label for="jmWa">واٹس ایپ نمبر (اختیاری)</label>
+      <input id="jmWa" type="tel" inputmode="numeric" placeholder="مثلاً 923001234567" autocomplete="off">
+      <div class="jm-hint">ملک کے کوڈ کے ساتھ، بغیر + اور خالی جگہ کے</div>
+
+      <div class="jm-err" id="jmErr"></div>
+
+      <div class="jm-actions">
+        <button type="button" id="jmSave" class="jm-save">محفوظ کریں</button>
+        <button type="button" id="jmCancel" class="jm-cancel">منسوخ</button>
+      </div>
+    </div>`;
+
+  document.body.appendChild(wrap);
+
+  const close=()=>wrap.remove();
+
+  $("jmCancel").onclick=close;
+  wrap.addEventListener("click",ev=>{ if(ev.target===wrap)close(); });
+  wrap.addEventListener("keydown",ev=>{ if(ev.key==="Escape")close(); });
+
+  $("jmSave").onclick=async()=>{
+    const err=$("jmErr");
+    err.textContent="";
+
+    const name=$("jmName").value.trim();
+    const wa=$("jmWa").value.replace(/\D/g,"");
+
+    if(!name){
+      err.textContent="طالب علم کا نام لکھیں۔";
+      $("jmName").focus();
+      return;
+    }
+
+    if(wa && wa.length<10){
+      err.textContent="واٹس ایپ نمبر درست نہیں؛ ملک کے کوڈ کے ساتھ پورا نمبر لکھیں۔";
+      $("jmWa").focus();
+      return;
+    }
+
+    const btn=$("jmSave");
+    btn.disabled=true;
+    btn.textContent="محفوظ ہو رہا ہے…";
+
+    try{
+      await q(sb.from("students").insert({
+        class_id:cid,
+        name:name,
+        admission_no:$("jmAdm").value.trim(),
+        father_name:$("jmFather").value.trim(),
+        whatsapp_number:wa,
+        active:true
+      }));
+
+      close();
+      await loadData();
+      toast("طالب علم شامل ہوگیا۔");
+    }catch(e){
+      btn.disabled=false;
+      btn.textContent="محفوظ کریں";
+      err.textContent=e?.message||"طالب علم محفوظ نہیں ہوا۔";
+    }
+  };
+
+  setTimeout(()=>$("jmName").focus(),50);
 }
 
 function renderDiary(){
@@ -693,230 +760,4 @@ function exportPdf(){
 
   const body=rows.map(r=>{
     const s=studentById(r.student_id);
-    const cls=classById(r.class_id);
-
-    return `
-      <tr>
-        <td>${esc(r.record_date)}</td>
-        <td>${esc(cls?.name||"")}</td>
-        <td>${esc(s?rollOf(s):"-")}</td>
-        <td>${esc(s?.name||"")}</td>
-        <td>${esc(r.attendance||"—")}</td>
-        <td>${esc(r.lesson||"—")}<br><small>${esc(r.lesson_quality||"معیار درج نہیں")}</small></td>
-        <td>${esc(r.sabqi||"—")}<br><small>${esc(r.sabqi_quality||"معیار درج نہیں")}</small></td>
-        <td>${esc(r.manzil||"—")}<br><small>${esc(r.manzil_quality||"معیار درج نہیں")}</small></td>
-        <td>${esc(r.note||"—")}</td>
-      </tr>`;
-  }).join("");
-
-  win.document.open();
-
-  win.document.write(`
-    <!doctype html>
-    <html lang="ur" dir="rtl">
-    <head>
-      <meta charset="utf-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>جامعہ اشرف العلوم — طلبہ کے ریکارڈز</title>
-
-      <style>
-        body{
-          font-family:Arial,"Noto Nastaliq Urdu",sans-serif;
-          color:#183b30;
-          padding:18px;
-          direction:rtl;
-        }
-
-        h2,p{text-align:center}
-
-        table{
-          width:100%;
-          border-collapse:collapse;
-          font-size:12px;
-        }
-
-        th,td{
-          border:1px solid #65766d;
-          padding:7px;
-          text-align:right;
-          vertical-align:top;
-        }
-
-        th{background:#e8efeb}
-        small{color:#42584e}
-
-        .actions{
-          text-align:center;
-          margin:14px;
-        }
-
-        button{
-          font:inherit;
-          padding:10px 18px;
-        }
-
-        @page{
-          size:landscape;
-          margin:10mm;
-        }
-
-        tr{break-inside:avoid}
-
-        @media print{
-          .actions{display:none}
-          body{padding:0}
-        }
-      </style>
-    </head>
-
-    <body>
-      <h2>جامعہ اشرف العلوم باغبانپورہ رجسٹرڈ</h2>
-      <p>طلبہ کے روزانہ ریکارڈز</p>
-      <p>کل اندراجات: ${rows.length}</p>
-
-      <div class="actions">
-        <button onclick="window.print()">PDF محف
-</div>
-
-      <table>
-        <thead>
-          <tr>
-            <th>تاریخ</th>
-            <th>کلاس</th>
-            <th>رول</th>
-            <th>طالب علم</th>
-            <th>حاضری</th>
-            <th>سبق / معیار</th>
-            <th>سبقی / معیار</th>
-            <th>منزل / معیار</th>
-            <th>نوٹ</th>
-          </tr>
-        </thead>
-
-        <tbody>${body}</tbody>
-      </table>
-    </body>
-    </html>
-  `);
-
-  win.document.close();
-}
-
-async function createClass(){
-  const name=$("newClassName").value.trim();
-  if(!name)return toast("کلاس کا نام لکھیں۔",true);
-
-  try{
-    await q(sb.from("classes").insert({name}));
-    $("newClassName").value="";
-    await loadData();
-    toast("کلاس بن گئی۔");
-  }catch(e){fail(e);}
-}
-
-async function renderAdmin(){
-  const profiles=await q(
-    sb.from("profiles").select("*").order("created_at",{ascending:false})
-  );
-
-  $("teacherList").innerHTML=profiles.map(p=>
-    `<div class="card">
-      <b>${esc(p.full_name||p.email||p.id)}</b>
-      <span class="muted">${esc(p.email||"")}</span>
-      <div class="muted">${esc(p.role)} · ${p.active?"فعال":"غیر فعال"}</div>
-      ${p.role!=="admin"
-        ?`<button data-approve="${p.id}">${p.active?"غیر فعال کریں":"منظور کریں"}</button>`
-        :""}
-    </div>`
-  ).join("");
-
-  document.querySelectorAll("[data-approve]").forEach(b=>{
-    b.onclick=()=>toggleTeacher(
-      b.dataset.approve,
-      profiles.find(p=>p.id===b.dataset.approve)
-    );
-  });
-
-  $("adminClasses").innerHTML=classes.map(c=>{
-    const assigned=assignments
-      .filter(a=>a.class_id===c.id)
-      .map(a=>a.profiles)
-      .filter(Boolean);
-
-    return `
-      <div class="card">
-        <b>${esc(c.name)}</b>
-        <div class="muted">
-          مقرر اساتذہ: ${assigned.map(p=>esc(p.full_name||p.email)).join("، ")||"کوئی نہیں"}
-        </div>
-        <label>استاد مقرر کریں</label>
-        <select data-assign-class="${c.id}">
-          <option value="">استاد منتخب کریں</option>
-          ${profiles.filter(p=>p.role==="teacher"&&p.active).map(p=>
-            `<option value="${p.id}">${esc(p.full_name||p.email)}</option>`
-          ).join("")}
-        </select>
-        <button data-assign="${c.id}">مقرر کریں</button>
-        <button class="secondary-btn" data-unassign="${c.id}">اس کلاس کی تمام اسائنمنٹس ختم کریں</button>
-      </div>`;
-  }).join("");
-
-  document.querySelectorAll("[data-assign]").forEach(b=>{
-    b.onclick=()=>assignTeacher(b.dataset.assign);
-  });
-
-    document.querySelectorAll("[data-unassign]").forEach(b=>{
-    b.onclick=()=>unassignClass(b.dataset.unassign);
-  });
-}
-
-async function toggleTeacher(id,p){
-  try{
-    await q(sb.from("profiles").update({active:!p.active}).eq("id",id));
-    await renderAdmin();
-    toast("استاد کی حیثیت تبدیل ہوگئی۔");
-  }catch(e){fail(e);}
-}
-
-async function assignTeacher(classId){
-  const teacherId=document.querySelector(
-    `[data-assign-class="${classId}"]`
-  ).value;
-
-  if(!teacherId)return toast("استاد منتخب کریں۔",true);
-
-  try{
-    await q(
-      sb.from("class_teachers").upsert(
-        {class_id:classId,teacher_id:teacherId},
-        {onConflict:"class_id,teacher_id"}
-      )
-    );
-
-    await loadData();
-    await renderAdmin();
-    toast("کلاس استاد کو الاٹ ہوگئی۔");
-  }catch(e){fail(e);}
-}
-
-async function unassignClass(classId){
-  if(!confirm("کیا اس کلاس کے تمام اساتذہ کی اسائنمنٹ ختم کرنی ہے؟"))return;
-
-  try{
-    await q(sb.from("class_teachers").delete().eq("class_id",classId));
-    await loadData();
-    await renderAdmin();
-    toast("اسائنمنٹ ختم ہوگئی۔");
-  }catch(e){fail(e);}
-}
-
-window.JamiaApp={
-  getFilteredRecords:()=>records,
-  studentById,
-  classById,
-  rollOf
-};
-
-document.addEventListener("DOMContentLoaded",init);
-
-})();
+    const cls=classById(r.class_
