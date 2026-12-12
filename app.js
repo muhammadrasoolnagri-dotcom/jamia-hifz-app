@@ -359,10 +359,18 @@ function renderStudents(){
 }
 
 async function addStudent(){
-  const cid=$("studentFilter").value||$("diaryClass").value;
-  if(!cid)return toast("پہلے کلاس منتخب کریں۔",true);
+  if(!classes.length){
+    return toast("آپ کے پاس ابھی کوئی کلاس نہیں۔",true);
+  }
 
-  const className=classById(cid)?.name||"";
+  const startCid=
+    $("studentFilter").value||
+    $("diaryClass").value||
+    (classes.length===1?classes[0].id:"");
+
+  const classOptions=classes.map(c=>
+    `<option value="${esc(c.id)}"${c.id===startCid?" selected":""}>${esc(c.name)}</option>`
+  ).join("");
 
   const oldModal=document.getElementById("studentModal");
   if(oldModal)oldModal.remove();
@@ -374,7 +382,12 @@ async function addStudent(){
   wrap.innerHTML=`
     <div class="jm-box" role="dialog" aria-modal="true">
       <h3>نیا طالب علم</h3>
-      <div class="jm-class">کلاس: ${esc(className)}</div>
+
+      <label for="jmClass">کلاس *</label>
+      <select id="jmClass" style="width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid #b8c7bf;border-radius:12px;background:#fff">
+        <option value="">کلاس منتخب کریں</option>
+        ${classOptions}
+      </select>
 
       <label for="jmName">طالب علم کا نام *</label>
       <input id="jmName" type="text" autocomplete="off">
@@ -409,8 +422,15 @@ async function addStudent(){
     const err=$("jmErr");
     err.textContent="";
 
+    const chosenCid=$("jmClass").value;
     const name=$("jmName").value.trim();
     const wa=$("jmWa").value.replace(/\D/g,"");
+
+    if(!chosenCid){
+      err.textContent="کلاس منتخب کریں۔";
+      $("jmClass").focus();
+      return;
+    }
 
     if(!name){
       err.textContent="طالب علم کا نام لکھیں۔";
@@ -430,7 +450,7 @@ async function addStudent(){
 
     try{
       await q(sb.from("students").insert({
-        class_id:cid,
+        class_id:chosenCid,
         name:name,
         admission_no:$("jmAdm").value.trim(),
         father_name:$("jmFather").value.trim(),
@@ -760,8 +780,8 @@ function exportPdf(){
 
   const body=rows.map(r=>{
     const s=studentById(r.student_id);
-    const cls=classById(r.class_
-              
+    const cls=classById(r.class_id);
+
     return `
       <tr>
         <td>${esc(r.record_date)}</td>
