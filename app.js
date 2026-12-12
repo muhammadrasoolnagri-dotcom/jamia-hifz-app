@@ -362,26 +362,93 @@ async function addStudent(){
   const cid=$("studentFilter").value||$("diaryClass").value;
   if(!cid)return toast("پہلے کلاس منتخب کریں۔",true);
 
-  const name=prompt("طالب علم کا نام:");
-  if(!name?.trim())return;
+  const className=classById(cid)?.name||"";
 
-  const admission=prompt("داخلہ نمبر (اختیاری):")||"";
-  const father=prompt("والد کا نام (اختیاری):")||"";
-  const whatsapp=prompt("والد یا سرپرست کا واٹس ایپ نمبر، مثلاً 923001234567:")||"";
+  const oldModal=document.getElementById("studentModal");
+  if(oldModal)oldModal.remove();
 
-  try{
-    await q(sb.from("students").insert({
-      class_id:cid,
-      name:name.trim(),
-      admission_no:admission.trim(),
-      father_name:father.trim(),
-      whatsapp_number:whatsapp.replace(/\D/g,""),
-      active:true
-    }));
+  const wrap=document.createElement("div");
+  wrap.id="studentModal";
+  wrap.className="jm-overlay";
+  wrap.setAttribute("dir","rtl");
+  wrap.innerHTML=`
+    <div class="jm-box" role="dialog" aria-modal="true">
+      <h3>نیا طالب علم</h3>
+      <div class="jm-class">کلاس: ${esc(className)}</div>
 
-    await loadData();
-    toast("طالب علم شامل ہوگیا۔");
-  }catch(e){fail(e);}
+      <label for="jmName">طالب علم کا نام *</label>
+      <input id="jmName" type="text" autocomplete="off">
+
+      <label for="jmAdm">داخلہ نمبر (اختیاری)</label>
+      <input id="jmAdm" type="text" autocomplete="off">
+
+      <label for="jmFather">والد کا نام (اختیاری)</label>
+      <input id="jmFather" type="text" autocomplete="off">
+
+      <label for="jmWa">واٹس ایپ نمبر (اختیاری)</label>
+      <input id="jmWa" type="tel" inputmode="numeric" placeholder="مثلاً 923001234567" autocomplete="off">
+      <div class="jm-hint">ملک کے کوڈ کے ساتھ، بغیر + اور خالی جگہ کے</div>
+
+      <div class="jm-err" id="jmErr"></div>
+
+      <div class="jm-actions">
+        <button type="button" id="jmSave" class="jm-save">محفوظ کریں</button>
+        <button type="button" id="jmCancel" class="jm-cancel">منسوخ</button>
+      </div>
+    </div>`;
+
+  document.body.appendChild(wrap);
+
+  const close=()=>wrap.remove();
+
+  $("jmCancel").onclick=close;
+  wrap.addEventListener("click",ev=>{ if(ev.target===wrap)close(); });
+  wrap.addEventListener("keydown",ev=>{ if(ev.key==="Escape")close(); });
+
+  $("jmSave").onclick=async()=>{
+    const err=$("jmErr");
+    err.textContent="";
+
+    const name=$("jmName").value.trim();
+    const wa=$("jmWa").value.replace(/\D/g,"");
+
+    if(!name){
+      err.textContent="طالب علم کا نام لکھیں۔";
+      $("jmName").focus();
+      return;
+    }
+
+    if(wa && wa.length<10){
+      err.textContent="واٹس ایپ نمبر درست نہیں؛ ملک کے کوڈ کے ساتھ پورا نمبر لکھیں۔";
+      $("jmWa").focus();
+      return;
+    }
+
+    const btn=$("jmSave");
+    btn.disabled=true;
+    btn.textContent="محفوظ ہو رہا ہے…";
+
+    try{
+      await q(sb.from("students").insert({
+        class_id:cid,
+        name:name,
+        admission_no:$("jmAdm").value.trim(),
+        father_name:$("jmFather").value.trim(),
+        whatsapp_number:wa,
+        active:true
+      }));
+
+      close();
+      await loadData();
+      toast("طالب علم شامل ہوگیا۔");
+    }catch(e){
+      btn.disabled=false;
+      btn.textContent="محفوظ کریں";
+      err.textContent=e?.message||"طالب علم محفوظ نہیں ہوا۔";
+    }
+  };
+
+  setTimeout(()=>$("jmName").focus(),50);
 }
 
 function renderDiary(){
